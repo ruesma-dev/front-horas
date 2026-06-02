@@ -1,0 +1,448 @@
+<!doctype html>
+<html lang="es">
+<head>
+  <meta charset="utf-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1" />
+  <title>Nóminas Extras — Construcciones Ruesma</title>
+
+  <link rel="icon" type="image/svg+xml" href="assets/ruesma-logo.svg" />
+
+  <!-- Tailwind via CDN (sin build step) -->
+  <script src="https://cdn.tailwindcss.com"></script>
+  <script>
+    // Paleta corporativa Ruesma (extraida del logo SVG oficial):
+    //   brand  = granate #9F2842  (color principal)
+    //   accent = gris    #7B868C  (acento secundario)
+    tailwind.config = {
+      theme: {
+        extend: {
+          colors: {
+            brand: {
+              50:  '#F9F2F3',
+              100: '#F3E5E8',
+              200: '#E6C7CD',
+              300: '#D39EA9',
+              400: '#BB687A',
+              500: '#9F2842',
+              600: '#8B233A',
+              700: '#781E32',
+              800: '#65192A',
+              900: '#4F1421',
+            },
+            accent: {
+              50:  '#F7F7F8',
+              100: '#ECEEEE',
+              200: '#D7DADC',
+              300: '#BDC2C5',
+              400: '#9CA4A8',
+              500: '#7B868C',
+              600: '#687177',
+              700: '#565D62',
+              800: '#43494D',
+              900: '#313538',
+            },
+          },
+          fontFamily: {
+            sans: ['Inter', 'system-ui', 'sans-serif'],
+          }
+        }
+      }
+    }
+  </script>
+
+  <!-- Alpine.js para reactividad ligera -->
+  <script defer src="https://cdn.jsdelivr.net/npm/alpinejs@3.14.1/dist/cdn.min.js"></script>
+
+  <!-- Fuente Inter para UI mas pulida -->
+  <link rel="preconnect" href="https://fonts.googleapis.com" />
+  <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin />
+  <link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700&display=swap" />
+
+  <link rel="stylesheet" href="css/styles.css" />
+</head>
+
+<body class="bg-accent-50 text-accent-900 antialiased min-h-screen">
+
+  <div x-data="nominasApp()" x-init="init()" class="max-w-7xl mx-auto px-4 sm:px-6 lg:px-8 py-6">
+
+    <!-- ============ HEADER ============ -->
+    <header class="flex items-center justify-between mb-6 pb-4 border-b border-accent-200">
+      <!--
+        El bloque logo+titulo actua como "volver al inicio" cuando hay un
+        resultado en pantalla. Pulsarlo equivale al boton "Nuevo proceso".
+        Durante 'running' NO es clicable (evita perder la peticion en vuelo).
+        En 'form' no hace nada (ya estas en el inicio).
+      -->
+      <button
+        type="button"
+        @click="phase === 'done' && reset()"
+        :title="phase === 'done' ? 'Volver al inicio' : ''"
+        :class="phase === 'done'
+          ? 'cursor-pointer hover:opacity-80 transition'
+          : 'cursor-default'"
+        class="flex items-center gap-4 outline-none focus:ring-2 focus:ring-brand-200 rounded-md">
+        <img src="assets/ruesma-logo.svg" alt="Ruesma" class="h-12 w-auto" />
+        <div class="hidden sm:block border-l border-accent-300 pl-4 text-left">
+          <h1 class="text-lg font-semibold text-brand-700 leading-tight">Nóminas Extras</h1>
+          <p class="text-xs text-accent-600">Procesamiento mensual de horas extra</p>
+        </div>
+      </button>
+      <div class="flex items-center gap-3 text-sm">
+        <template x-if="user">
+          <div class="flex items-center gap-3">
+            <div class="text-right">
+              <p class="text-accent-700 font-medium" x-text="user.userDetails || 'Usuario'"></p>
+              <p class="text-xs text-accent-500">Sesión iniciada</p>
+            </div>
+            <a href="/.auth/logout" class="px-3 py-1.5 rounded-md border border-accent-300 text-accent-700 hover:bg-accent-100 transition">Salir</a>
+          </div>
+        </template>
+        <template x-if="!user && isProdHost">
+          <a href="/.auth/login/aad" class="px-4 py-2 rounded-md bg-brand-500 text-white hover:bg-brand-600 transition shadow-sm">Iniciar sesión</a>
+        </template>
+        <template x-if="!user && !isProdHost">
+          <span class="text-xs text-accent-500 italic">Modo local (sin login)</span>
+        </template>
+      </div>
+    </header>
+
+    <!-- ============ ESTADO: FORMULARIO ============ -->
+    <section x-show="phase === 'form'" class="space-y-5">
+
+      <!-- Step 1: Periodo -->
+      <div class="bg-white rounded-xl shadow-sm border border-accent-200 p-6">
+        <div class="flex items-start gap-4">
+          <div class="w-9 h-9 rounded-full bg-brand-50 text-brand-700 border border-brand-200 grid place-items-center font-semibold flex-shrink-0">1</div>
+          <div class="flex-1">
+            <h2 class="font-semibold text-lg text-accent-900 mb-1">Periodo de nómina</h2>
+            <p class="text-sm text-accent-600 mb-4">
+              Periodo del 16 del mes anterior al 15 del mes seleccionado.
+              <span class="text-accent-400" x-text="periodPreview()"></span>
+            </p>
+            <div class="grid grid-cols-2 gap-4 max-w-md">
+              <label class="block">
+                <span class="block text-sm font-medium text-accent-700 mb-1">Año</span>
+                <input type="number" min="2020" max="2100" x-model.number="year"
+                  class="w-full px-3 py-2 border border-accent-300 rounded-lg focus:ring-2 focus:ring-brand-200 focus:border-brand-400 outline-none transition" />
+              </label>
+              <label class="block">
+                <span class="block text-sm font-medium text-accent-700 mb-1">Mes</span>
+                <select x-model.number="month"
+                  class="w-full px-3 py-2 border border-accent-300 rounded-lg focus:ring-2 focus:ring-brand-200 focus:border-brand-400 outline-none transition bg-white">
+                  <template x-for="(name, idx) in months" :key="idx">
+                    <option :value="idx + 1" x-text="name"></option>
+                  </template>
+                </select>
+              </label>
+            </div>
+          </div>
+        </div>
+      </div>
+
+      <!-- Step 2: Plantillas Cegid -->
+      <div class="bg-white rounded-xl shadow-sm border border-accent-200 p-6">
+        <div class="flex items-start gap-4">
+          <div class="w-9 h-9 rounded-full bg-brand-50 text-brand-700 border border-brand-200 grid place-items-center font-semibold flex-shrink-0">2</div>
+          <div class="flex-1">
+            <h2 class="font-semibold text-lg text-accent-900 mb-1">Plantillas Cegid Nóminas</h2>
+            <p class="text-sm text-accent-600 mb-4">
+              Excels que vienen de Cegid. Puedes arrastrarlos o seleccionarlos.
+              Se pueden subir varios a la vez.
+            </p>
+
+            <div
+              @dragover.prevent="dragTarget = 'templates'"
+              @dragleave.prevent="dragTarget = null"
+              @drop.prevent="onDrop($event, 'templates')"
+              :class="dragTarget === 'templates'
+                ? 'border-brand-400 bg-brand-50'
+                : 'border-accent-300 bg-accent-50 hover:bg-accent-100'"
+              class="border-2 border-dashed rounded-lg p-8 text-center transition cursor-pointer"
+              @click="$refs.tplInput.click()">
+
+              <svg class="mx-auto h-10 w-10 text-accent-400" fill="none" stroke="currentColor" viewBox="0 0 24 24">
+                <path stroke-linecap="round" stroke-linejoin="round" stroke-width="1.5"
+                  d="M7 16a4 4 0 01-.88-7.9 5 5 0 019.9-1A5.5 5.5 0 0118 16H7zm5-4v6m0 0l-2.5-2.5M12 18l2.5-2.5"/>
+              </svg>
+              <p class="mt-3 text-sm">
+                <span class="font-medium text-brand-700">Arrastra los Excels</span>
+                <span class="text-accent-600"> o haz clic para seleccionar</span>
+              </p>
+              <p class="text-xs text-accent-500 mt-1">Formato .xlsx. Acepta múltiples.</p>
+              <input x-ref="tplInput" type="file" accept=".xlsx" multiple class="hidden"
+                @change="onPick($event, 'templates')" />
+            </div>
+
+            <!-- Lista de plantillas subidas -->
+            <ul x-show="templates.length > 0" class="mt-4 space-y-2">
+              <template x-for="(f, i) in templates" :key="f.name + i">
+                <li class="flex items-center justify-between bg-white border border-accent-200 rounded-lg px-3 py-2">
+                  <div class="flex items-center gap-3 min-w-0">
+                    <svg class="w-5 h-5 text-emerald-600 flex-shrink-0" fill="none" stroke="currentColor" viewBox="0 0 24 24">
+                      <path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M9 12l2 2 4-4m6 2a9 9 0 11-18 0 9 9 0 0118 0z"/>
+                    </svg>
+                    <div class="min-w-0">
+                      <p class="text-sm font-medium text-accent-900 truncate" x-text="f.name"></p>
+                      <p class="text-xs text-accent-500" x-text="prettySize(f.size)"></p>
+                    </div>
+                  </div>
+                  <button @click="templates.splice(i, 1)"
+                    class="text-accent-400 hover:text-brand-600 transition flex-shrink-0">
+                    <svg class="w-5 h-5" fill="none" stroke="currentColor" viewBox="0 0 24 24">
+                      <path stroke-linecap="round" stroke-linejoin="round" stroke-width="2"
+                        d="M6 18L18 6M6 6l12 12"/>
+                    </svg>
+                  </button>
+                </li>
+              </template>
+            </ul>
+          </div>
+        </div>
+      </div>
+
+      <!-- Step 3: Overrides -->
+      <div class="bg-white rounded-xl shadow-sm border border-accent-200 p-6">
+        <div class="flex items-start gap-4">
+          <div class="w-9 h-9 rounded-full bg-brand-50 text-brand-700 border border-brand-200 grid place-items-center font-semibold flex-shrink-0">3</div>
+          <div class="flex-1">
+            <h2 class="font-semibold text-lg text-accent-900 mb-1">
+              Overrides de convenio
+              <span class="text-accent-400 text-sm font-normal">(opcional)</span>
+            </h2>
+            <p class="text-sm text-accent-600 mb-4">
+              Excel con DNI/nombre, fecha inicio, fecha fin y convenio para trabajadores
+              que durante esas fechas deben clasificarse con un calendario diferente.
+            </p>
+
+            <div
+              @dragover.prevent="dragTarget = 'overrides'"
+              @dragleave.prevent="dragTarget = null"
+              @drop.prevent="onDrop($event, 'overrides')"
+              :class="dragTarget === 'overrides'
+                ? 'border-brand-400 bg-brand-50'
+                : 'border-accent-300 bg-accent-50 hover:bg-accent-100'"
+              class="border-2 border-dashed rounded-lg p-8 text-center transition cursor-pointer"
+              @click="$refs.ovInput.click()">
+
+              <svg class="mx-auto h-10 w-10 text-accent-400" fill="none" stroke="currentColor" viewBox="0 0 24 24">
+                <path stroke-linecap="round" stroke-linejoin="round" stroke-width="1.5"
+                  d="M12 8v8m-4-4h8m6 0a10 10 0 11-20 0 10 10 0 0120 0z"/>
+              </svg>
+              <p class="mt-3 text-sm">
+                <span class="font-medium text-brand-700">Arrastra el Excel</span>
+                <span class="text-accent-600"> o haz clic para seleccionar</span>
+              </p>
+              <p class="text-xs text-accent-500 mt-1">Un solo archivo .xlsx (opcional).</p>
+              <input x-ref="ovInput" type="file" accept=".xlsx" class="hidden"
+                @change="onPick($event, 'overrides')" />
+            </div>
+
+            <div x-show="overrides" class="mt-4 flex items-center justify-between bg-white border border-accent-200 rounded-lg px-3 py-2">
+              <div class="flex items-center gap-3 min-w-0">
+                <svg class="w-5 h-5 text-emerald-600 flex-shrink-0" fill="none" stroke="currentColor" viewBox="0 0 24 24">
+                  <path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M9 12l2 2 4-4m6 2a9 9 0 11-18 0 9 9 0 0118 0z"/>
+                </svg>
+                <div class="min-w-0">
+                  <p class="text-sm font-medium text-accent-900 truncate" x-text="overrides && overrides.name"></p>
+                  <p class="text-xs text-accent-500" x-text="overrides && prettySize(overrides.size)"></p>
+                </div>
+              </div>
+              <button @click="overrides = null"
+                class="text-accent-400 hover:text-brand-600 transition">
+                <svg class="w-5 h-5" fill="none" stroke="currentColor" viewBox="0 0 24 24">
+                  <path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M6 18L18 6M6 6l12 12"/>
+                </svg>
+              </button>
+            </div>
+          </div>
+        </div>
+      </div>
+
+      <!-- Acciones -->
+      <div class="flex items-center justify-between bg-white rounded-xl shadow-sm border border-accent-200 p-4">
+        <div class="text-sm text-accent-600">
+          <span x-show="templates.length === 0">Sube al menos una plantilla para continuar.</span>
+          <span x-show="templates.length > 0">
+            Listo:
+            <strong class="text-accent-900" x-text="templates.length"></strong> plantilla(s)<span x-show="overrides">, overrides incluido</span>.
+          </span>
+        </div>
+        <div class="flex items-center gap-2">
+          <!--
+            Limpiar todo: borra plantillas + overrides + error. NO toca el
+            periodo (año/mes) porque es una eleccion del usuario, no un
+            "adjunto". Solo se habilita si hay algo que borrar.
+          -->
+          <button @click="clearAll()" :disabled="!hasAnythingToClear()"
+            class="px-4 py-2.5 rounded-lg bg-white border border-accent-300 text-accent-700 font-medium hover:bg-accent-50 disabled:opacity-40 disabled:cursor-not-allowed transition flex items-center gap-2">
+            <svg class="w-4 h-4" fill="none" stroke="currentColor" viewBox="0 0 24 24">
+              <path stroke-linecap="round" stroke-linejoin="round" stroke-width="2"
+                d="M19 7l-.867 12.142A2 2 0 0116.138 21H7.862a2 2 0 01-1.995-1.858L5 7m5 4v6m4-6v6M1 7h22M16 7V4a2 2 0 00-2-2h-4a2 2 0 00-2 2v3"/>
+            </svg>
+            Limpiar todo
+          </button>
+          <button @click="run()" :disabled="!canRun()"
+            class="px-6 py-2.5 rounded-lg bg-brand-500 text-white font-medium hover:bg-brand-600 disabled:bg-accent-300 disabled:cursor-not-allowed transition shadow-sm">
+            Lanzar proceso
+          </button>
+        </div>
+      </div>
+
+      <!-- Error inline -->
+      <div x-show="error" class="bg-brand-50 border border-brand-200 text-brand-800 px-4 py-3 rounded-lg text-sm">
+        <strong class="font-medium">Error:</strong> <span x-text="error"></span>
+      </div>
+    </section>
+
+    <!-- ============ ESTADO: PROCESANDO ============ -->
+    <section x-show="phase === 'running'" class="bg-white rounded-xl shadow-sm border border-accent-200 p-12">
+      <div class="text-center space-y-4 max-w-md mx-auto">
+        <div class="inline-block">
+          <svg class="animate-spin h-12 w-12 text-brand-500" fill="none" viewBox="0 0 24 24">
+            <circle class="opacity-25" cx="12" cy="12" r="10" stroke="currentColor" stroke-width="4"/>
+            <path class="opacity-75" fill="currentColor" d="M4 12a8 8 0 018-8V0C5.373 0 0 5.373 0 12h4zm2 5.291A7.962 7.962 0 014 12H0c0 3.042 1.135 5.824 3 7.938l3-2.647z"/>
+          </svg>
+        </div>
+        <h2 class="text-xl font-semibold text-accent-900">Procesando nóminas…</h2>
+        <p class="text-sm text-accent-600">
+          Consultando Sigrid, reconciliando trabajadores y rellenando plantillas.
+          Esto suele tardar entre 10 y 60 segundos.
+        </p>
+        <p class="text-xs text-accent-400 mt-6" x-text="elapsedTxt"></p>
+      </div>
+    </section>
+
+    <!-- ============ ESTADO: RESULTADOS (Visor) ============ -->
+    <section x-show="phase === 'done' && result">
+      <!-- Cabecera resultado -->
+      <div class="bg-white rounded-xl shadow-sm border border-accent-200 p-6 mb-4">
+        <div class="flex items-start justify-between flex-wrap gap-4">
+          <div>
+            <h2 class="text-xl font-semibold text-accent-900 flex items-center gap-2">
+              <svg class="w-6 h-6 text-emerald-500" fill="none" stroke="currentColor" viewBox="0 0 24 24">
+                <path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M9 12l2 2 4-4m6 2a9 9 0 11-18 0 9 9 0 0118 0z"/>
+              </svg>
+              Proceso completado
+            </h2>
+            <p class="text-sm text-accent-600 mt-1">
+              Periodo <span x-text="result && result.period.start"></span> →
+              <span x-text="result && result.period.end"></span> ·
+              <span x-text="result && result.elapsed_s + 's'"></span>
+            </p>
+          </div>
+          <div class="flex items-center gap-2">
+            <button @click="downloadAll()"
+              class="px-4 py-2 rounded-lg bg-brand-500 text-white text-sm font-medium hover:bg-brand-600 transition shadow-sm flex items-center gap-2">
+              <svg class="w-4 h-4" fill="none" stroke="currentColor" viewBox="0 0 24 24">
+                <path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M4 16v2a2 2 0 002 2h12a2 2 0 002-2v-2M7 10l5 5 5-5M12 15V3"/>
+              </svg>
+              Descargar todo (ZIP)
+            </button>
+            <button @click="reset()"
+              class="px-4 py-2 rounded-lg bg-white border border-accent-300 text-accent-700 text-sm font-medium hover:bg-accent-50 transition">
+              Nuevo proceso
+            </button>
+          </div>
+        </div>
+
+        <!-- Stats chips -->
+        <div class="grid grid-cols-2 sm:grid-cols-3 md:grid-cols-4 lg:grid-cols-7 gap-3 mt-6">
+          <template x-for="s in statChips()" :key="s.label">
+            <div class="bg-accent-50 rounded-lg p-3 border border-accent-100">
+              <p class="text-xs text-accent-500 uppercase tracking-wide" x-text="s.label"></p>
+              <p class="text-lg font-semibold" :class="s.color || 'text-accent-900'" x-text="s.value"></p>
+            </div>
+          </template>
+        </div>
+      </div>
+
+      <!-- Tabs -->
+      <div class="bg-white rounded-xl shadow-sm border border-accent-200">
+        <nav class="flex border-b border-accent-200 overflow-x-auto">
+          <template x-for="t in tabs" :key="t.key">
+            <button @click="activeTab = t.key; page = 1"
+              :class="activeTab === t.key
+                ? 'border-brand-500 text-brand-700 bg-brand-50/30'
+                : 'border-transparent text-accent-600 hover:text-accent-900 hover:border-accent-300'"
+              class="px-4 py-3 text-sm font-medium border-b-2 transition whitespace-nowrap flex items-center gap-2">
+              <span x-text="t.label"></span>
+              <span class="text-xs px-1.5 py-0.5 rounded-full"
+                    :class="activeTab === t.key ? 'bg-brand-100 text-brand-700' : 'bg-accent-100 text-accent-600'"
+                    x-text="rowCount(t.key)"></span>
+            </button>
+          </template>
+        </nav>
+
+        <!-- Toolbar tabla -->
+        <div class="px-4 py-3 border-b border-accent-200 flex items-center justify-between gap-4">
+          <input type="search" x-model="search" placeholder="Filtrar..."
+            class="px-3 py-1.5 border border-accent-300 rounded-md text-sm w-64 focus:ring-2 focus:ring-brand-200 outline-none" />
+          <a x-show="downloadLabelForActive()"
+             :href="downloadHrefForActive()"
+             :download="downloadLabelForActive()"
+             class="text-sm text-brand-600 hover:text-brand-700 flex items-center gap-1">
+            <svg class="w-4 h-4" fill="none" stroke="currentColor" viewBox="0 0 24 24">
+              <path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M4 16v2a2 2 0 002 2h12a2 2 0 002-2v-2M7 10l5 5 5-5M12 15V3"/>
+            </svg>
+            Descargar hoja
+          </a>
+        </div>
+
+        <!-- Tabla -->
+        <div class="overflow-x-auto">
+          <table x-show="visibleRows().length > 0" class="min-w-full text-sm">
+            <thead class="bg-accent-50 text-accent-600 text-xs uppercase tracking-wide">
+              <tr>
+                <template x-for="c in columnsOfActive()" :key="c">
+                  <th class="px-4 py-2 text-left font-medium" x-text="c"></th>
+                </template>
+              </tr>
+            </thead>
+            <tbody class="divide-y divide-accent-100">
+              <template x-for="(row, ri) in visibleRows()" :key="ri">
+                <tr class="hover:bg-accent-50/60">
+                  <template x-for="c in columnsOfActive()" :key="c">
+                    <td class="px-4 py-2 text-accent-800" x-text="formatCell(row[c])"></td>
+                  </template>
+                </tr>
+              </template>
+            </tbody>
+          </table>
+          <div x-show="visibleRows().length === 0" class="text-center py-12 text-accent-400 text-sm">
+            (sin filas)
+          </div>
+        </div>
+
+        <!-- Paginacion -->
+        <div x-show="visibleRows().length > 0" class="flex items-center justify-between px-4 py-3 border-t border-accent-200 text-sm">
+          <span class="text-accent-600">
+            <span x-text="filteredRows().length"></span> fila(s)
+            <span x-show="filteredRows().length > pageSize">
+              · Página <span x-text="page"></span> / <span x-text="numPages()"></span>
+            </span>
+          </span>
+          <div x-show="numPages() > 1" class="flex items-center gap-1">
+            <button @click="page = Math.max(1, page - 1)" :disabled="page === 1"
+              class="px-2 py-1 rounded border border-accent-300 disabled:opacity-40">‹</button>
+            <button @click="page = Math.min(numPages(), page + 1)" :disabled="page >= numPages()"
+              class="px-2 py-1 rounded border border-accent-300 disabled:opacity-40">›</button>
+          </div>
+        </div>
+      </div>
+
+      <!-- Log opcional -->
+      <details class="mt-4 bg-white rounded-xl border border-accent-200 p-4">
+        <summary class="text-sm font-medium text-accent-700 cursor-pointer">Ver log de la ejecución</summary>
+        <pre class="mt-3 text-xs bg-accent-900 text-accent-100 rounded-md p-3 overflow-x-auto max-h-80"
+          x-text="(result && result.log_lines.join('\n')) || ''"></pre>
+      </details>
+    </section>
+
+  </div>
+
+  <!-- JSZip via CDN para empaquetar todos los xlsx en ZIP en el cliente -->
+  <script src="https://cdnjs.cloudflare.com/ajax/libs/jszip/3.10.1/jszip.min.js"></script>
+  <script src="js/config.js"></script>
+  <script src="js/app.js"></script>
+</body>
+</html>

@@ -1,0 +1,42 @@
+/* css/styles.css
+   Tweaks adicionales encima de Tailwind. La paleta vive en index.html
+   (tailwind.config: brand=#9F2842, accent=#7B868C).
+*/
+
+html {
+  scroll-behavior: smooth;
+}
+
+body {
+  font-family: 'Inter', system-ui, -apple-system, BlinkMacSystemFont, sans-serif;
+}
+
+/* Mejora del scrollbar para tablas largas */
+.overflow-x-auto::-webkit-scrollbar,
+table::-webkit-scrollbar {
+  height: 8px;
+  width: 8px;
+}
+.overflow-x-auto::-webkit-scrollbar-thumb,
+table::-webkit-scrollbar-thumb {
+  background: #BDC2C5;
+  border-radius: 4px;
+}
+.overflow-x-auto::-webkit-scrollbar-thumb:hover,
+table::-webkit-scrollbar-thumb:hover {
+  background: #9CA4A8;
+}
+
+/* Drop-target highlight pulse (granate corporativo) */
+.border-brand-400.bg-brand-50 {
+  animation: pulseBorder 1.2s ease-in-out infinite;
+}
+@keyframes pulseBorder {
+  0%, 100% { box-shadow: 0 0 0 0 rgba(159, 40, 66, 0.18); }
+  50%      { box-shadow: 0 0 0 8px rgba(159, 40, 66, 0.0);  }
+}
+
+::selection {
+  background: #F3E5E8;
+  color: #4F1421;
+}
